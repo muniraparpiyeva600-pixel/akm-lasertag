@@ -33,10 +33,10 @@ import kotlinx.coroutines.*
 import kotlin.math.*
 import kotlin.random.Random
 
-val Bg = Color(0xFF2C3033)
+val Bg = Color(0xFF090D14)
 val Cyan = Color(0xFF00E5FF)
-val Red = Color(0xFFFF3B30)
-val Gold = Color(0xFFF5C438)
+val Red = Color(0xFFFF3355)
+val Gold = Color(0xFFFFB800)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val prefs = getSharedPreferences("akm", MODE_PRIVATE)
         setContent {
@@ -65,10 +66,13 @@ class MainActivity : ComponentActivity() {
                     BackHandler { playing = false }
                     Game(nick, leftFire, remember { repo.all() }) { playing = false }
                 } else Row(
-                    Modifier.fillMaxSize().background(Bg).displayCutoutPadding().padding(24.dp),
+                    Modifier.fillMaxSize().arena().displayCutoutPadding().padding(24.dp),
                     Arrangement.spacedBy(24.dp), Alignment.CenterVertically
                 ) {
-                    Text("AKM\nLaserTag", Modifier.weight(1f), color = Gold, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("AKM LASERTAG", color = Cyan, fontSize = 32.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                        Outfit(repo.getSelfProfile()?.dominantColorsHex ?: emptyList(), Modifier.size(100.dp, 170.dp))
+                    }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                         OutlinedTextField(nick, { nick = it.take(16); prefs.edit().putString("nick", nick).apply() },
                             label = { Text(stringResource(R.string.nick)) }, singleLine = true)
@@ -174,10 +178,14 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
         hitFlash = hit
         scope.launch { kick.snapTo(1f); kick.animateTo(0f, tween(95)) }
     }
+    var reloadJob by remember { mutableStateOf<Job?>(null) }
+    LaunchedEffect(session?.lives) {
+        if ((session?.lives ?: 0) > 0) { reloadJob?.cancel(); reloading = false; ammo = 30 }
+    }
     fun reload() {
         if (reloading || ammo == 30) return
         reloading = true
-        scope.launch {
+        reloadJob = scope.launch {
             pool.play(reloadSound, 1f, 1f, 1, 0, 1f)
             ring.snapTo(0f)
             ring.animateTo(1f, tween(2200, easing = LinearEasing))
@@ -211,41 +219,7 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
             if (reloading) drawArc(Cyan, -90f, 360 * ring.value, false, c - Offset(9 * u, 9 * u), Size(18 * u, 18 * u), style = Stroke(u))
             if (kick.value > 0.1f) drawLine(Gold, c + Offset(7 * u, 13 * u), c, u / 2)
 
-            translate(8 * u * tilt, 25 * u * tilt + 4 * u * kick.value) {
-                rotate(-55f + 20f * tilt, c) {
-                    fun part(x: Float, y: Float, w: Float, h: Float, color: Color) =
-                        drawRoundRect(color, c + Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(u))
-                    val steel = Color(0xFF25282A)
-                    val wood = Color(0xFF8B4A22)
-                    part(-2f, 16f, 4f, 6f, steel)      // muzzle brake
-                    part(-1f, 21f, 2f, 18f, steel)     // barrel
-                    part(-1f, 23f, 4f, 2f, steel)      // front sight
-                    part(1f, 34f, 3f, 20f, steel)      // gas tube
-                    part(-4f, 38f, 8f, 18f, wood)      // handguard
-                    for (i in 0..3) part(-4f, 41f + i * 4, 8f, 1f, Color(0xFF5C2E12))
-                    part(-5f, 55f, 10f, 30f, steel)    // receiver
-                    part(2f, 57f, 2f, 3f, Color.Gray)  // rear sight
-                    if (!reloading || ring.value > 0.6f) drawPath(Path().apply {
-                        moveTo(c.x - 5 * u, c.y + 59 * u)
-                        quadraticTo(c.x - 17 * u, c.y + 58 * u, c.x - 23 * u, c.y + 47 * u)
-                        lineTo(c.x - 27 * u, c.y + 53 * u)
-                        quadraticTo(c.x - 19 * u, c.y + 70 * u, c.x - 5 * u, c.y + 69 * u)
-                        close()
-                    }, Color(0xFF3A3D40))
-                    part(-13f, 76f, 10f, 6f, wood)     // pistol grip
-                    part(-6f, 84f, 12f, 40f, wood)     // stock
-                    val skin = Color(0xFFD9A074)
-                    drawCircle(skin, 7 * u, c + Offset(-3 * u, 46 * u))
-                    drawCircle(skin, 7 * u, c + Offset(-10 * u, 80 * u))
-                    if (kick.value > 0.4f) drawPath(Path().apply {
-                        val pts = listOf(0f to 2f, 3f to 11f, 9f to 9f, 3f to 17f, -3f to 17f, -9f to 9f, -3f to 11f)
-                        pts.forEachIndexed { i, (x, y) ->
-                            if (i == 0) moveTo(c.x + x * u, c.y + y * u) else lineTo(c.x + x * u, c.y + y * u)
-                        }
-                        close()
-                    }, Gold)
-                }
-            }
+            drawWeapon(u, kick.value, tilt, !reloading || ring.value > 0.6f)
             if (kick.value > 0f) {
                 val p = 1 - kick.value
                 drawCircle(Gold, u, c + Offset((20 + 25 * p) * u, (45 - 40 * p * (1 - p)) * u))

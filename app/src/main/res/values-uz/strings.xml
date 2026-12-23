@@ -33,4 +33,6 @@
 <string name="scanned_by">%2$s %1$sni skanerladi</string>
 <string name="similar">%1$s va %2$s kiyimi juda oʻxshash. Ustki kiyimni almashtiring!</string>
 <string name="port">8080-port band. Ilovani qayta oching.</string>
+<string name="respawn">%1$d soniyadan keyin qaytasiz</string>
+<string name="draw">DURANG</string>
 </resources>

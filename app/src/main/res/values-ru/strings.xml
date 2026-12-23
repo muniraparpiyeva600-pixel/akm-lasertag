@@ -33,4 +33,6 @@
 <string name="scanned_by">%1$s отсканирован игроком %2$s</string>
 <string name="similar">%1$s и %2$s одеты слишком похоже. Смените верх!</string>
 <string name="port">Порт 8080 занят. Перезапустите приложение.</string>
+<string name="respawn">Возрождение через %1$d</string>
+<string name="draw">НИЧЬЯ</string>
 </resources>

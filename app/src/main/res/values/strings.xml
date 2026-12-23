@@ -33,4 +33,6 @@
 <string name="scanned_by">%1$s scanned successfully by %2$s</string>
 <string name="similar">%1$s and %2$s are dressed too alike. Change a top!</string>
 <string name="port">Cannot host: port 8080 is busy. Restart the app.</string>
+<string name="respawn">Respawn in %1$d</string>
+<string name="draw">DRAW</string>
 </resources>

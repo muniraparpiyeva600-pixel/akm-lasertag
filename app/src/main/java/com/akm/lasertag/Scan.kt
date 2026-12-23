@@ -245,7 +245,7 @@ fun Profiles(repo: ProfileRepository, nick: String, back: () -> Unit) {
     }
     BackHandler(onBack = back)
     val self = remember(version) { repo.getSelfProfile() }
-    Column(Modifier.fillMaxSize().background(C(0xFF2C3033)), Arrangement.Center, Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().background(C(0xFF090D14)), Arrangement.Center, Alignment.CenterHorizontally) {
         if (self == null) Text(stringResource(R.string.not_scanned), color = C.Gray) else Swatches(self.dominantColorsHex)
         Button({ scanning = true }) { Text(stringResource(R.string.scan_me)) }
         TextButton(back) { Text("←") }

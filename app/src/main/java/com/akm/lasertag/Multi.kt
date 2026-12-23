@@ -26,7 +26,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
     DisposableEffect(Unit) { onDispose { session?.close(); host?.close() } }
     BackHandler(onBack = back)
     val s = session
-    val page = Modifier.fillMaxSize().background(Bg).displayCutoutPadding().padding(16.dp)
+    val page = Modifier.fillMaxSize().arena().displayCutoutPadding().padding(16.dp)
 
     if (s == null) Column(page.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
         if (hosting) {
@@ -72,6 +72,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
             s.players.forEach { p ->
                 val types = s.profiles.values.filter { it.first == p.id }.joinToString(" ") { it.second.scanType + " ✓" }
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Outfit(s.profiles.values.find { it.first == p.id }?.second?.dominantColorsHex ?: emptyList(), Modifier.size(32.dp, 52.dp))
                     Text("${p.name}  $types", Modifier.weight(1f), color = Color.White)
                     if (p.id == s.myId) TextButton({ scan = p }) { Text(stringResource(R.string.scan_me), color = Gold) }
                 }
@@ -93,20 +94,27 @@ fun MatchOverlay(s: Session, back: () -> Unit) {
             .vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
     }
     Box(Modifier.fillMaxSize()) {
-        val hp = s.players.find { it.id == s.myId }?.hp ?: 0
-        Text("♥".repeat(hp) + "♡".repeat(10 - hp), Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 40.dp, end = 16.dp),
-            color = Cyan, fontSize = 24.sp)
+        val me = s.players.find { it.id == s.myId }
+        HpBar(me?.hp ?: 0, Modifier.align(Alignment.TopEnd).displayCutoutPadding().padding(top = 40.dp, end = 16.dp))
+        val top = s.players.maxByOrNull { it.kills }
+        Text("K ${me?.kills ?: 0} - D ${me?.deaths ?: 0}  |  TOP ${top?.name ?: ""} (${top?.kills ?: 0})" + if (s.shielded) "  🛡" else "",
+            Modifier.align(Alignment.TopCenter).padding(top = 16.dp), color = Color.White)
+        s.feed?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 72.dp), color = Gold, fontSize = 20.sp) }
         s.hitBy?.let {
             Box(Modifier.fillMaxSize().background(Cyan.copy(alpha = 0.35f)))
             Text(stringResource(R.string.hit_by, it), Modifier.align(Alignment.Center), color = Color.White, fontSize = 28.sp)
         }
         if (s.countdown > 0) Text("${s.countdown}", Modifier.align(Alignment.Center), color = Red, fontSize = 140.sp)
-        else if (!s.alive() && !s.over) Text(stringResource(R.string.out), Modifier.align(Alignment.Center), color = Red, fontSize = 32.sp)
+        else if (!s.alive() && !s.over) Text(stringResource(R.string.respawn, s.respawnIn), Modifier.align(Alignment.Center), color = Red, fontSize = 32.sp)
         s.error?.let { Text(stringResource(it), Modifier.align(Alignment.Center), color = Red, fontSize = 24.sp) }
-        if (s.over) Column(Modifier.fillMaxSize().background(Bg).displayCutoutPadding().padding(24.dp).verticalScroll(rememberScrollState())) {
-            s.players.sortedWith(compareByDescending<Player> { it.hp }.thenByDescending { it.hits }).forEachIndexed { i, p ->
-                val acc = if (p.shots > 0) p.hits * 100 / p.shots else 0
-                Text("${i + 1}. ${p.name}   ♥${p.hp}   🎯${p.hits}/${p.shots} ($acc%)   💥${p.taken}", color = Color.White, fontSize = 20.sp)
+        if (s.over) Column(Modifier.fillMaxSize().arena().displayCutoutPadding().padding(24.dp).verticalScroll(rememberScrollState())) {
+            fun accuracy(p: Player) = if (p.shots > 0) p.hits * 100 / p.shots else 0
+            val ranked = s.players.sortedWith(compareByDescending<Player> { it.kills }.thenBy { it.deaths }.thenByDescending { accuracy(it) })
+            if (ranked.size > 1 && ranked[0].kills == ranked[1].kills && ranked[0].deaths == ranked[1].deaths &&
+                accuracy(ranked[0]) == accuracy(ranked[1])) Text(stringResource(R.string.draw), color = Gold, fontSize = 32.sp)
+            ranked.forEachIndexed { i, p ->
+                Text("#${i + 1}  ${p.name}   K ${p.kills}   D ${p.deaths}   ${accuracy(p)}% (${p.hits}/${p.shots})",
+                    color = if (i == 0) Gold else Color.White, fontSize = 22.sp)
             }
             Button(back) { Text(stringResource(R.string.leave)) }
         }
