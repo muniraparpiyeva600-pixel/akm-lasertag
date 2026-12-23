@@ -35,49 +35,57 @@ import java.util.concurrent.Executors
 import androidx.compose.ui.graphics.Color as C
 
 class Person(val box: RectF, val conf: Float, val torso: FloatArray, val legs: FloatArray,
-             val aspect: Float, val colors: List<String>, val thumb: Bitmap)
+             val aspect: Float, val colors: List<String>)
 
-private fun histogram(b: Bitmap, r: RectF, n: Int, values: Int): FloatArray {
-    val h = FloatArray(n); val hsv = FloatArray(3); var total = 0
-    val hues = (n - 4) / values
-    for (i in 0 until 24) for (j in 0 until 24) {
-        val x = (r.left + r.width() * i / 24).toInt().coerceIn(0, b.width - 1)
-        val y = (r.top + r.height() * j / 24).toInt().coerceIn(0, b.height - 1)
-        android.graphics.Color.colorToHSV(b.getPixel(x, y), hsv)
-        val bin = if (hsv[1] < 0.2f || hsv[2] < 0.15f) (hsv[2] * 3.99f).toInt()
-            else 4 + (hsv[0] / 360.1f * hues).toInt() * values + (hsv[2] * values * 0.999f).toInt()
-        h[bin]++; total++
-    }
-    return FloatArray(n) { h[it] / total }
+private fun pixels(b: Bitmap, r: RectF): List<Int> = (0 until 576).map {
+    b.getPixel((r.left + r.width() * (it % 24) / 24).toInt().coerceIn(0, b.width - 1),
+        (r.top + r.height() * (it / 24) / 24).toInt().coerceIn(0, b.height - 1))
 }
 
-private fun dominant(b: Bitmap, r: RectF): List<String> {
-    val pixels = (0 until 400).map {
-        b.getPixel((r.left + r.width() * (it % 20) / 20).toInt().coerceIn(0, b.width - 1),
-            (r.top + r.height() * (it / 20) / 20).toInt().coerceIn(0, b.height - 1))
+private fun histogram(px: List<Int>): FloatArray {
+    val h = FloatArray(28); val hsv = FloatArray(3)
+    for (p in px) {
+        android.graphics.Color.colorToHSV(p, hsv)
+        val (hue, s, v) = Triple(hsv[0], hsv[1], hsv[2])
+        val bin = if (s < 0.2f || v < 0.18f) { if (v < 0.22f) 0 else if (v < 0.45f) 1 else if (v < 0.75f) 2 else 3 }
+            else 4 + ((hue + 15f) % 360f / 30f).toInt().coerceAtMost(11) * 2 + if (s > 0.52f) 1 else 0
+        h[bin] += 1f / px.size
     }
-    return pixels.groupBy { it and 0xC0C0C0 }.values.sortedByDescending { it.size }.take(3)
-        .map { "#%06X".format((it[0] and 0xFFFFFF)) }
+    return h
 }
+
+private fun dominant(px: List<Int>) = px.groupBy { it and 0xC0C0C0 }.values.sortedByDescending { it.size }.take(2)
+    .map { g -> "#%06X".format(g[g.size / 2] and 0xFFFFFF) }
 
 private fun person(pose: Pose, b: Bitmap): Person? {
-    val marks = listOf(PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER, PoseLandmark.LEFT_HIP,
-        PoseLandmark.RIGHT_HIP, PoseLandmark.LEFT_KNEE, PoseLandmark.RIGHT_KNEE).map { pose.getPoseLandmark(it) ?: return null }
-    val conf = marks.map { it.inFrameLikelihood }.average().toFloat()
-    if (conf < 0.6f) return null
-    fun area(from: Int): RectF {
-        val p = marks.subList(from, from + 4).map { it.position }
-        val r = RectF(p.minOf { it.x }, p.minOf { it.y }, p.maxOf { it.x }, p.maxOf { it.y })
-        if (r.width() < r.height() * 0.3f) r.inset(-r.height() * 0.15f, 0f)
-        return r
+    fun at(type: Int, min: Float) = pose.getPoseLandmark(type)?.takeIf { it.inFrameLikelihood >= min }
+    val ls = at(PoseLandmark.LEFT_SHOULDER, 0.6f) ?: return null
+    val rs = at(PoseLandmark.RIGHT_SHOULDER, 0.6f) ?: return null
+    val lh = at(PoseLandmark.LEFT_HIP, 0.5f) ?: return null
+    val rh = at(PoseLandmark.RIGHT_HIP, 0.5f) ?: return null
+    val sy = (ls.position.y + rs.position.y) / 2
+    val hy = (lh.position.y + rh.position.y) / 2
+    val th = hy - sy
+    if (th < 12) return null
+    val cx = (ls.position.x + rs.position.x + lh.position.x + rh.position.x) / 4
+    val span = kotlin.math.abs(ls.position.x - rs.position.x)
+    val half = maxOf(span * 0.325f, th * 0.12f)
+    val torso = pixels(b, RectF(cx - half, sy + th * 0.1f, cx + half, hy - th * 0.06f))
+    var bottom = hy
+    val legs = listOf(lh to PoseLandmark.LEFT_KNEE, rh to PoseLandmark.RIGHT_KNEE).flatMap { (hip, type) ->
+        val knee = at(type, 0.5f)
+        if (knee == null || knee.position.y > b.height || knee.position.y - hy < 12) emptyList() else {
+            bottom = maxOf(bottom, knee.position.y)
+            val x = (hip.position.x + knee.position.x) / 2
+            val w = th * 0.1f
+            pixels(b, RectF(x - w, hy + (knee.position.y - hy) * 0.08f, x + w, knee.position.y))
+        }
     }
-    val torso = area(0); val legs = area(2)
-    val box = RectF(torso).apply { union(legs); inset(-width() * 0.2f, -height() * 0.2f); intersect(0f, 0f, b.width.toFloat(), b.height.toFloat()) }
-    if (box.width() < 8 || box.height() < 8) return null
-    val crop = Bitmap.createBitmap(b, box.left.toInt(), box.top.toInt(), box.width().toInt(), box.height().toInt())
-    return Person(RectF(box.left / b.width, box.top / b.height, box.right / b.width, box.bottom / b.height), conf,
-        histogram(b, torso, 64, 3), histogram(b, legs, 48, 2), box.height() / box.width(),
-        dominant(b, torso), Bitmap.createScaledBitmap(crop, 64, 96, true))
+    val side = maxOf(span / 2, th * 0.3f) + b.width * 0.06f
+    val box = RectF((cx - side) / b.width, (sy - th * 0.1f) / b.height, (cx + side) / b.width, (bottom + th * 0.1f) / b.height)
+    val conf = listOf(ls, rs, lh, rh).map { it.inFrameLikelihood }.average().toFloat()
+    return Person(box, conf, histogram(torso), if (legs.isEmpty()) FloatArray(0) else histogram(legs),
+        box.height() / box.width(), dominant(torso) + if (legs.isEmpty()) emptyList() else dominant(legs))
 }
 
 @Composable
@@ -138,7 +146,7 @@ fun VisionCamera(front: Boolean, onFrame: (Person?) -> Unit) {
     AndroidView({ view }, Modifier.fillMaxSize())
 }
 
-private fun average(list: List<FloatArray>) = FloatArray(list[0].size) { i -> list.map { it[i] }.average().toFloat() }
+private fun average(list: List<FloatArray>) = if (list.isEmpty()) FloatArray(0) else FloatArray(list[0].size) { i -> list.map { it[i] }.average().toFloat() }
 
 @Composable
 fun Scanner(name: String, done: (PlayerVisualProfile?) -> Unit, type: String, by: String, id: String?) {
@@ -155,14 +163,14 @@ fun Scanner(name: String, done: (PlayerVisualProfile?) -> Unit, type: String, by
     val laser by rememberInfiniteTransition(label = "l").animateFloat(0f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "y")
     fun finish() {
         recording = false
-        if (frames.size < 9) { frames.clear(); Toast.makeText(context, more, Toast.LENGTH_SHORT).show() }
+        if (frames.size < 4) { frames.clear(); Toast.makeText(context, more, Toast.LENGTH_SHORT).show() }
     }
     BackHandler { done(null) }
     Box(Modifier.fillMaxSize()) {
         VisionCamera(front) { p ->
             conf = p?.conf ?: 0f
             val now = System.currentTimeMillis()
-            if (recording && p != null && frames.size < 9 && now - last >= 400) { frames.add(p); last = now }
+            if (recording && p != null && frames.size < 8 && now - last >= 500) { frames.add(p); last = now }
         }
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width * 0.25f; val h = size.height * 0.88f
@@ -174,7 +182,7 @@ fun Scanner(name: String, done: (PlayerVisualProfile?) -> Unit, type: String, by
         }
         Column(Modifier.align(Alignment.TopStart).displayCutoutPadding().padding(16.dp).width(180.dp)) {
             Button({ done(null) }) { Text("←") }
-            Text("$name\n${frames.size} / 9", color = C.White, fontSize = 20.sp)
+            Text("$name\n${frames.size} / 8", color = C.White, fontSize = 20.sp)
             Text(stringResource(R.string.hold), color = C.White)
         }
         if (recording) Text(stringResource(R.string.scanning, conf), Modifier.align(Alignment.BottomCenter).padding(8.dp), color = C.Cyan)
@@ -192,7 +200,7 @@ fun Scanner(name: String, done: (PlayerVisualProfile?) -> Unit, type: String, by
                                 frames.clear()
                                 for (i in 3 downTo 1) { count = i; delay(1000) }
                                 count = 0; recording = true
-                                withTimeoutOrNull(6000) { while (frames.size < 9) delay(100) }
+                                withTimeoutOrNull(6000) { while (frames.size < 8) delay(100) }
                                 finish()
                             }
                         } else {
@@ -203,22 +211,18 @@ fun Scanner(name: String, done: (PlayerVisualProfile?) -> Unit, type: String, by
                     })
                 })
         }
-        if (frames.size == 9) Row(Modifier.fillMaxSize().background(C(0xEE2C3033)).padding(16.dp),
-            Arrangement.Center, Alignment.CenterVertically) {
-            Column { frames.chunked(3).forEach { row -> Row {
-                row.forEach { Image(it.thumb.asImageBitmap(), null, Modifier.size(70.dp, 105.dp).padding(2.dp)) }
-            } } }
-            Spacer(Modifier.width(32.dp))
-            Column {
+        if (!recording && frames.size >= 4) Column(Modifier.fillMaxSize().background(C(0xEE2C3033)),
+            Arrangement.Center, Alignment.CenterHorizontally) {
+            val best = frames.maxBy { it.conf + if (it.legs.isEmpty()) 0f else 1f }
+            Swatches(best.colors)
+            Row {
                 Button({ frames.clear() }) { Text(stringResource(R.string.rescan)) }
+                Spacer(Modifier.width(16.dp))
                 Button({
-                    val best = frames.maxBy { it.conf }
-                    val jpg = ByteArrayOutputStream().also { best.thumb.compress(Bitmap.CompressFormat.JPEG, 65, it) }
                     done(PlayerVisualProfile(id ?: UUID.randomUUID().toString(), name, type, by, System.currentTimeMillis(),
-                        average(frames.map { it.torso }), average(frames.map { it.legs }),
+                        average(frames.map { it.torso }), average(frames.map { it.legs }.filter { it.isNotEmpty() }),
                         frames.map { it.aspect }.average().toFloat(), best.colors,
-                        Base64.encodeToString(jpg.toByteArray(), Base64.NO_WRAP)))
-                    Toast.makeText(context, "✓ $name", Toast.LENGTH_SHORT).show()
+                        listOf(0, frames.size / 2, frames.size - 1).map { frames[it].torso }))
                 }) { Text(stringResource(R.string.save)) }
             }
         }
@@ -226,48 +230,24 @@ fun Scanner(name: String, done: (PlayerVisualProfile?) -> Unit, type: String, by
 }
 
 @Composable
-fun ProfileCard(p: PlayerVisualProfile) {
-    val image = remember(p) { Base64.decode(p.avatarBase64, Base64.NO_WRAP).let { BitmapFactory.decodeByteArray(it, 0, it.size).asImageBitmap() } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Image(image, null, Modifier.size(48.dp, 72.dp))
-        Text("  ${p.nickname}  ", color = C.White)
-        p.dominantColorsHex.forEach { Box(Modifier.padding(2.dp).size(16.dp).background(C(android.graphics.Color.parseColor(it)), CircleShape)) }
-    }
+fun Swatches(colors: List<String>) = Row(Modifier.padding(8.dp)) {
+    colors.forEach { Box(Modifier.padding(3.dp).size(28.dp).background(C(android.graphics.Color.parseColor(it)), CircleShape)) }
 }
 
 @Composable
 fun Profiles(repo: ProfileRepository, nick: String, back: () -> Unit) {
     var version by remember { mutableIntStateOf(0) }
-    var scan by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
-    var enemy by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(false) }
     val me = nick.ifBlank { "Player" }
-    scan?.let { (name, type, id) ->
-        Scanner(name, { p ->
-            if (p != null) { if (type == "SELF") repo.saveSelfProfile(p) else repo.saveEnemyProfile(p); version++ }
-            scan = null
-        }, type, me, id)
+    if (scanning) {
+        Scanner(me, { p -> if (p != null) { repo.saveSelfProfile(p); version++ }; scanning = false }, "SELF", me, null)
         return
     }
     BackHandler(onBack = back)
     val self = remember(version) { repo.getSelfProfile() }
-    val enemies = remember(version) { repo.getEnemyProfiles() }
-    Row(Modifier.fillMaxSize().background(C(0xFF2C3033)).displayCutoutPadding().padding(16.dp), Arrangement.spacedBy(24.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            Button(back) { Text("←") }
-            if (self == null) Text(stringResource(R.string.not_scanned), color = C.Gray) else ProfileCard(self)
-            Button({ scan = Triple(me, "SELF", null) }) { Text(stringResource(R.string.scan_me)) }
-            if (self != null) TextButton({ repo.clearSelfProfile(); version++ }) { Text(stringResource(R.string.delete)) }
-        }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            OutlinedTextField(enemy, { enemy = it.take(16) }, label = { Text(stringResource(R.string.nick)) }, singleLine = true)
-            Button({ scan = Triple(enemy, "ENEMY", null); enemy = "" }, enabled = enemy.isNotBlank()) { Text(stringResource(R.string.add)) }
-            enemies.forEach { p ->
-                ProfileCard(p)
-                Row {
-                    TextButton({ scan = Triple(p.nickname, "ENEMY", p.id) }) { Text(stringResource(R.string.rescan)) }
-                    TextButton({ repo.deleteEnemyProfile(p.id); version++ }) { Text(stringResource(R.string.delete)) }
-                }
-            }
-        }
+    Column(Modifier.fillMaxSize().background(C(0xFF2C3033)), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (self == null) Text(stringResource(R.string.not_scanned), color = C.Gray) else Swatches(self.dominantColorsHex)
+        Button({ scanning = true }) { Text(stringResource(R.string.scan_me)) }
+        TextButton(back) { Text("←") }
     }
 }

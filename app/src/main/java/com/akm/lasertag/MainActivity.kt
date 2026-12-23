@@ -156,7 +156,7 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
 
     fun shoot() {
         val now = SystemClock.elapsedRealtime()
-        if (reloading || time == 0 || now - last < 95) return
+        if (reloading || (session == null && time == 0) || now - last < 95) return
         if (session != null && !session.canFire()) return
         last = now
         if (ammo == 0) { pool.play(empty, 1f, 1f, 1, 0, 1f); return }
@@ -263,6 +263,13 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
                     Text(stringResource(if (scanMode) R.string.match else R.string.targets))
                 }
                 tag?.let { Text(stringResource(R.string.tagged, it.first, it.second), color = Gold, fontSize = 20.sp) }
+            }
+            person?.takeIf { scanMode && it.box.contains(0.5f, 0.5f) }?.let { x ->
+                val pool = session?.targets() ?: profiles
+                val lock = PlayerMatcher.best(pool, x)
+                val label = if (lock != null) "◇ ${lock.first.nickname} ${(lock.second * 100).toInt()}%"
+                    else if (session == null) pool.firstOrNull()?.let { "${(PlayerMatcher.score(it, x) * 100).toInt()}%" } else null
+                label?.let { Text(it, Modifier.align(Alignment.Center).padding(top = 90.dp), color = Cyan) }
             }
             val color = if (ammo == 0) Red else if (ammo < 10) Gold else Color.White
             Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {

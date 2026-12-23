@@ -7,7 +7,7 @@
 <string name="nick">Nickname</string>
 <string name="left_fire">Left fire button</string>
 <string name="scans">SCANS</string>
-<string name="scan_me">SCAN MY BODY</string>
+<string name="scan_me">SCAN MY OUTFIT</string>
 <string name="rescan">RESCAN</string>
 <string name="delete">Delete</string>
 <string name="add">+ SCAN OPPONENT</string>
@@ -18,7 +18,7 @@
 <string name="save">SAVE</string>
 <string name="scanning">SCANNING: %1$.2f PERSON</string>
 <string name="targets">TARGETS</string>
-<string name="match">SCAN MATCH</string>
+<string name="match">OUTFIT TEST</string>
 <string name="tagged">You tagged %1$s (%2$d%%)</string>
 <string name="create">CREATE GAME</string>
 <string name="join">JOIN GAME</string>
@@ -31,4 +31,6 @@
 <string name="lost">Connection lost. Check Wi-Fi or hotspot.</string>
 <string name="bad">Wrong code, room full or match started</string>
 <string name="scanned_by">%1$s scanned successfully by %2$s</string>
+<string name="similar">%1$s and %2$s are dressed too alike. Change a top!</string>
+<string name="port">Cannot host: port 8080 is busy. Restart the app.</string>
 </resources>

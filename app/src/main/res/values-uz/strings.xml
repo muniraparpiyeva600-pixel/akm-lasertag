@@ -7,7 +7,7 @@
 <string name="nick">Taxallus</string>
 <string name="left_fire">Chap otish tugmasi</string>
 <string name="scans">SKANLAR</string>
-<string name="scan_me">MENI SKANERLASH</string>
+<string name="scan_me">KIYIMNI SKANERLASH</string>
 <string name="rescan">QAYTA</string>
 <string name="delete">Oʻchirish</string>
 <string name="add">+ RAQIBNI SKANERLASH</string>
@@ -18,7 +18,7 @@
 <string name="save">SAQLASH</string>
 <string name="scanning">SKANERLANMOQDA: %1$.2f ODAM</string>
 <string name="targets">NISHONLAR</string>
-<string name="match">SKAN BOʻYICHA</string>
+<string name="match">KIYIM TESTI</string>
 <string name="tagged">Siz %1$sga tegdingiz (%2$d%%)</string>
 <string name="create">OʻYIN YARATISH</string>
 <string name="join">QOʻSHILISH</string>
@@ -31,4 +31,6 @@
 <string name="lost">Aloqa uzildi. Wi-Fi yoki hotspotni tekshiring.</string>
 <string name="bad">Kod xato, joy yoʻq yoki oʻyin boshlangan</string>
 <string name="scanned_by">%2$s %1$sni skanerladi</string>
+<string name="similar">%1$s va %2$s kiyimi juda oʻxshash. Ustki kiyimni almashtiring!</string>
+<string name="port">8080-port band. Ilovani qayta oching.</string>
 </resources>

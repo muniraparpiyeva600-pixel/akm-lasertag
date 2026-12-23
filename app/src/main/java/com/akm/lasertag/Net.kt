@@ -25,7 +25,7 @@ fun localIp(): String = NetworkInterface.getNetworkInterfaces().toList()
     .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress ?: "?"
 
 class Host(private val code: String, private val damage: Int, private val seconds: Int,
-           private val ready: () -> Unit) : WebSocketServer(InetSocketAddress(8080)) {
+           private val failed: () -> Unit, private val ready: () -> Unit) : WebSocketServer(InetSocketAddress(8080)) {
     private val players = LinkedHashMap<WebSocket, JSONObject>()
     private val profiles = LinkedHashMap<String, String>()
     private var nextId = 1
@@ -38,7 +38,7 @@ class Host(private val code: String, private val damage: Int, private val second
 
     override fun onStart() = ready()
     override fun onOpen(conn: WebSocket, handshake: ClientHandshake) {}
-    override fun onError(conn: WebSocket?, ex: Exception) {}
+    override fun onError(conn: WebSocket?, ex: Exception) { if (conn == null) failed() }
     @Synchronized override fun onClose(conn: WebSocket, c: Int, reason: String?, remote: Boolean) {
         if (started) players[conn]?.put("hp", 0)?.put("gone", true) else players.remove(conn)
         check()
@@ -71,7 +71,7 @@ class Host(private val code: String, private val damage: Int, private val second
                 val now = System.currentTimeMillis()
                 val id = target.getInt("id")
                 if (!started || over || now < startAt || me == null || me === target || me.getInt("hp") <= 0 ||
-                    target.getInt("hp") <= 0 || now - (lastHit[id] ?: 0L) < 180) return
+                    target.getInt("hp") <= 0 || now - (lastHit[id] ?: 0L) < 220) return
                 lastHit[id] = now
                 target.put("hp", maxOf(0, target.getInt("hp") - damage)).put("taken", target.getInt("taken") + 1)
                 me.put("hits", me.getInt("hits") + 1)

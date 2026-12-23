@@ -7,7 +7,7 @@
 <string name="nick">Никнейм</string>
 <string name="left_fire">Левая кнопка огня</string>
 <string name="scans">СКАНЫ</string>
-<string name="scan_me">СКАНИРОВАТЬ МЕНЯ</string>
+<string name="scan_me">СКАНИРОВАТЬ ОДЕЖДУ</string>
 <string name="rescan">ЗАНОВО</string>
 <string name="delete">Удалить</string>
 <string name="add">+ СКАН СОПЕРНИКА</string>
@@ -18,7 +18,7 @@
 <string name="save">СОХРАНИТЬ</string>
 <string name="scanning">СКАНИРУЮ: %1$.2f ЧЕЛОВЕК</string>
 <string name="targets">МИШЕНИ</string>
-<string name="match">ПО СКАНУ</string>
+<string name="match">ТЕСТ ОДЕЖДЫ</string>
 <string name="tagged">Вы попали в %1$s (%2$d%%)</string>
 <string name="create">СОЗДАТЬ ИГРУ</string>
 <string name="join">ПРИСОЕДИНИТЬСЯ</string>
@@ -31,4 +31,6 @@
 <string name="lost">Нет связи. Проверьте Wi-Fi или точку доступа.</string>
 <string name="bad">Неверный код, нет мест или матч начался</string>
 <string name="scanned_by">%1$s отсканирован игроком %2$s</string>
+<string name="similar">%1$s и %2$s одеты слишком похоже. Смените верх!</string>
+<string name="port">Порт 8080 занят. Перезапустите приложение.</string>
 </resources>

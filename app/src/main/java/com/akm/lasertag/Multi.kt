@@ -40,7 +40,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
             if (hosting) {
                 val main = Handler(Looper.getMainLooper())
                 val new = Session(context, repo, "ws://127.0.0.1:8080", code, name)
-                host = Host(code, damage, minutes * 60) { main.post { new.connect() } }.also { it.start() }
+                host = Host(code, damage, minutes * 60, { main.post { new.error = R.string.port } }) { main.post { new.connect() } }.also { it.start() }
                 session = new
             } else runCatching { Session(context, repo, "ws://$ip:8080", code, name).also { it.connect() } }
                 .onSuccess { session = it }
@@ -73,9 +73,13 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
                 val types = s.profiles.values.filter { it.first == p.id }.joinToString(" ") { it.second.scanType + " ✓" }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${p.name}  $types", Modifier.weight(1f), color = Color.White)
-                    TextButton({ scan = p }) { Text(stringResource(R.string.rescan), color = Gold) }
+                    if (p.id == s.myId) TextButton({ scan = p }) { Text(stringResource(R.string.scan_me), color = Gold) }
                 }
             }
+            val scanned = s.profiles.values.toList()
+            for (i in scanned.indices) for (j in i + 1 until scanned.size)
+                if (PlayerMatcher.similarity(scanned[i].second, scanned[j].second) >= PlayerMatcher.DUPLICATE)
+                    Text(stringResource(R.string.similar, scanned[i].second.nickname, scanned[j].second.nickname), color = Gold)
             if (hosting) Button({ s.begin() }, enabled = s.players.size >= 2) { Text(stringResource(R.string.start)) }
         }
     }
