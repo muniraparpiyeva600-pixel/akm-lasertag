@@ -1,5 +1,5 @@
 <resources>
-<string name="play">YAKKA OʻYIN</string>
+<string name="play">KIYIM TESTI</string>
 <string name="reload">OʻQLASH</string>
 <string name="fire">OTISH</string>
 <string name="camera">Oʻynash uchun kameraga ruxsat bering</string>
@@ -38,4 +38,11 @@
 <string name="headshot">BOSHGA! %1$s</string>
 <string name="head_by">%1$s boshingizga tegizdi</string>
 <string name="server">Server manzili</string>
+<string name="bots">BOTLAR BILAN</string>
+<string name="practice">MASHQ</string>
+<string name="score">Ball</string>
+<string name="record">Rekord</string>
+<string name="newrec">YANGI REKORD!</string>
+<string name="again">YANA OʻYNASH</string>
+<string name="wave">Toʻlqin</string>
 </resources>

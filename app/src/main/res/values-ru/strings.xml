@@ -1,5 +1,5 @@
 <resources>
-<string name="play">ОДИНОЧНАЯ ИГРА</string>
+<string name="play">ТЕСТ ОДЕЖДЫ</string>
 <string name="reload">ПЕРЕЗАРЯДКА</string>
 <string name="fire">ОГОНЬ</string>
 <string name="camera">Разрешите доступ к камере</string>
@@ -24,7 +24,7 @@
 <string name="join">ПРИСОЕДИНИТЬСЯ</string>
 <string name="ip">IP хоста</string>
 <string name="code">Код игры</string>
-<string name="start">НАЧАТЬ</string>
+<string name="start">СТАРТ</string>
 <string name="leave">ВЫЙТИ</string>
 <string name="hit_by">В вас попал %1$s</string>
 <string name="out">ВЫ ВЫБЫЛИ</string>
@@ -38,4 +38,11 @@
 <string name="headshot">В ГОЛОВУ! %1$s</string>
 <string name="head_by">%1$s попал вам в голову</string>
 <string name="server">Адрес сервера</string>
+<string name="bots">БИТВА С БОТАМИ</string>
+<string name="practice">ТРЕНИРОВКА</string>
+<string name="score">Счёт</string>
+<string name="record">Рекорд</string>
+<string name="newrec">НОВЫЙ РЕКОРД!</string>
+<string name="again">ЕЩЁ РАЗ</string>
+<string name="wave">Волна</string>
 </resources>

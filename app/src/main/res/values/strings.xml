@@ -1,5 +1,5 @@
 <resources>
-<string name="play">SINGLE PLAYER</string>
+<string name="play">OUTFIT TEST</string>
 <string name="reload">RELOAD</string>
 <string name="fire">FIRE</string>
 <string name="camera">Allow camera access to play</string>
@@ -24,7 +24,7 @@
 <string name="join">JOIN GAME</string>
 <string name="ip">Host IP</string>
 <string name="code">Game code</string>
-<string name="start">START GAME</string>
+<string name="start">START</string>
 <string name="leave">LEAVE</string>
 <string name="hit_by">You were hit by %1$s</string>
 <string name="out">ELIMINATED</string>
@@ -38,4 +38,11 @@
 <string name="headshot">HEADSHOT! %1$s</string>
 <string name="head_by">HEADSHOT by %1$s</string>
 <string name="server">Server URL</string>
+<string name="bots">PLAY VS BOTS</string>
+<string name="practice">PRACTICE</string>
+<string name="score">Score</string>
+<string name="record">Record</string>
+<string name="newrec">NEW RECORD!</string>
+<string name="again">PLAY AGAIN</string>
+<string name="wave">Wave</string>
 </resources>

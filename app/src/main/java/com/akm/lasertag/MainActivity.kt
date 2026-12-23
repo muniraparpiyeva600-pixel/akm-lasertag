@@ -59,8 +59,13 @@ class MainActivity : ComponentActivity() {
                 var online by remember { mutableStateOf<Boolean?>(null) }
                 var wantHost by remember { mutableStateOf(false) }
                 val askOnline = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) online = wantHost }
+                var arcade by remember { mutableStateOf<Boolean?>(null) }
+                val askBots = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) arcade = true }
+                val askPractice = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) arcade = false }
                 val mode = online
-                if (mode != null) Multiplayer(mode, repo, nick, leftFire) { online = null }
+                val game = arcade
+                if (game != null) Arcade(game, leftFire) { arcade = null }
+                else if (mode != null) Multiplayer(mode, repo, nick, leftFire) { online = null }
                 else if (scans) Profiles(repo, nick) { scans = false }
                 else if (playing) {
                     BackHandler { playing = false }
@@ -70,7 +75,7 @@ class MainActivity : ComponentActivity() {
                     Arrangement.spacedBy(24.dp), Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("AKM LASERTAG", color = Cyan, fontSize = 32.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
+                        Text("RP AR SHOOTER", color = Cyan, fontSize = 32.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
                         Outfit(repo.getSelfProfile()?.dominantColorsHex ?: emptyList(), Modifier.size(100.dp, 170.dp))
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -81,6 +86,13 @@ class MainActivity : ComponentActivity() {
                             Text("  " + stringResource(R.string.left_fire), color = Color.White)
                         }
                         Button({ ask.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.play)) }
+                        val records = GameRecords(this@MainActivity)
+                        Button({ askBots.launch(Manifest.permission.CAMERA) }) {
+                            Text(stringResource(R.string.bots) + "  🏆 " + (0..2).maxOf { records.best("bots$it") })
+                        }
+                        Button({ askPractice.launch(Manifest.permission.CAMERA) }) {
+                            Text(stringResource(R.string.practice) + "  🏆 " + records.best("practice1"))
+                        }
                         Row {
                             Button({ wantHost = true; askOnline.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.create)) }
                             Spacer(Modifier.width(8.dp))
