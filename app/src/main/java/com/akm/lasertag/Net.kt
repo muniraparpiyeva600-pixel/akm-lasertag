@@ -25,7 +25,7 @@ fun localIp(): String = NetworkInterface.getNetworkInterfaces().toList()
     .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress ?: "?"
 
 class Host(private val code: String, private val damage: Int, private val seconds: Int,
-           private val failed: () -> Unit, private val ready: () -> Unit) : WebSocketServer(InetSocketAddress(8080)) {
+           private val headshots: Boolean, private val failed: () -> Unit, private val ready: () -> Unit) : WebSocketServer(InetSocketAddress(8080)) {
     private val players = LinkedHashMap<WebSocket, JSONObject>()
     private val profiles = LinkedHashMap<String, String>()
     private var nextId = 1
@@ -52,7 +52,7 @@ class Host(private val code: String, private val damage: Int, private val second
                 if (m.optString("code") != code || started || players.size >= 8) { conn.send(msg("reject").toString()); return }
                 val id = nextId++
                 players[conn] = JSONObject().put("id", id).put("name", m.optString("name")).put("hp", 10)
-                    .put("hits", 0).put("taken", 0).put("shots", 0).put("kills", 0).put("deaths", 0)
+                    .put("hits", 0).put("taken", 0).put("shots", 0).put("kills", 0).put("deaths", 0).put("hs", 0)
                 conn.send(msg("ack").put("id", id).toString())
                 profiles.values.forEach { conn.send(it) }
                 check()
@@ -64,7 +64,7 @@ class Host(private val code: String, private val damage: Int, private val second
             "start" -> if (conn.remoteSocketAddress.address.isLoopbackAddress && !started && players.size >= 2) {
                 started = true
                 startAt = System.currentTimeMillis() + 5000
-                broadcast(msg("start").put("seconds", seconds).toString())
+                broadcast(msg("start").put("seconds", seconds).put("headshots", headshots).toString())
                 timer.schedule(5000L + seconds * 1000L) { finish() }
             }
             "hit" -> {
@@ -75,13 +75,15 @@ class Host(private val code: String, private val damage: Int, private val second
                     target.getInt("hp") <= 0 || now - (lastHit[id] ?: 0L) < 220) return
                 if (now < (shields[id] ?: 0L)) return
                 lastHit[id] = now
-                target.put("hp", maxOf(0, target.getInt("hp") - damage)).put("taken", target.getInt("taken") + 1)
+                val head = headshots && m.optBoolean("head")
+                if (head) me.put("hs", me.getInt("hs") + 1)
+                target.put("hp", maxOf(0, target.getInt("hp") - if (head) damage * 2 else damage)).put("taken", target.getInt("taken") + 1)
                 me.put("hits", me.getInt("hits") + 1)
-                broadcast(msg("damage").put("target", id).put("by", me.getString("name")).toString())
+                broadcast(msg("damage").put("target", id).put("by", me.getString("name")).put("head", head).toString())
                 if (target.getInt("hp") == 0) {
                     target.put("deaths", target.getInt("deaths") + 1)
                     me.put("kills", me.getInt("kills") + 1)
-                    broadcast(msg("killed").put("target", id).put("feed", me.getString("name") + " ☠ " + target.getString("name")).toString())
+                    broadcast(msg("killed").put("target", id).put("feed", me.getString("name") + (if (head) " 🎯 " else " ☠ ") + target.getString("name")).toString())
                     timer.schedule(5000L) { respawn(target) }
                 }
                 check()
@@ -102,7 +104,7 @@ class Host(private val code: String, private val damage: Int, private val second
     fun close() { timer.cancel(); thread { runCatching { stop(500) } } }
 }
 
-data class Player(val id: Int, val name: String, val hp: Int, val hits: Int, val taken: Int, val shots: Int, val kills: Int, val deaths: Int)
+data class Player(val id: Int, val name: String, val hp: Int, val hits: Int, val taken: Int, val shots: Int, val kills: Int, val deaths: Int, val hs: Int)
 
 class Session(private val context: Context, private val repo: ProfileRepository, url: String,
               private val code: String, private val name: String) {
@@ -115,6 +117,8 @@ class Session(private val context: Context, private val repo: ProfileRepository,
     var seconds by mutableIntStateOf(0)
     var error by mutableStateOf<Int?>(null)
     var hitBy by mutableStateOf<String?>(null)
+    var headHit by mutableStateOf(false)
+    var headshots = true
     var feed by mutableStateOf<String?>(null)
     var respawnIn by mutableIntStateOf(0)
     var lives by mutableIntStateOf(0)
@@ -150,11 +154,11 @@ class Session(private val context: Context, private val repo: ProfileRepository,
             "state" -> {
                 val a = m.getJSONArray("players")
                 players = List(a.length()) { a.getJSONObject(it).run {
-                    Player(getInt("id"), getString("name"), getInt("hp"), getInt("hits"), getInt("taken"), getInt("shots"), getInt("kills"), getInt("deaths"))
+                    Player(getInt("id"), getString("name"), getInt("hp"), getInt("hits"), getInt("taken"), getInt("shots"), getInt("kills"), getInt("deaths"), getInt("hs"))
                 } }
                 over = m.getBoolean("over")
             }
-            "start" -> { seconds = m.getInt("seconds"); countdown = 5; started = true; main.postDelayed(tick, 1000) }
+            "start" -> { seconds = m.getInt("seconds"); headshots = m.getBoolean("headshots"); countdown = 5; started = true; main.postDelayed(tick, 1000) }
             "killed" -> {
                 val f = m.getString("feed")
                 feed = f
@@ -170,6 +174,7 @@ class Session(private val context: Context, private val repo: ProfileRepository,
             }
             "damage" -> if (m.getInt("target") == myId) {
                 val by = m.getString("by")
+                headHit = m.getBoolean("head")
                 hitBy = by
                 main.postDelayed({ hitBy = null }, 500)
             }
@@ -180,9 +185,9 @@ class Session(private val context: Context, private val repo: ProfileRepository,
     fun alive() = players.find { it.id == myId }?.let { it.hp > 0 } ?: false
     fun canFire() = started && !over && countdown == 0 && alive()
     fun targets() = profiles.values.filter { (owner, _) -> owner != myId && players.any { it.id == owner && it.hp > 0 } }.map { it.second }
-    fun hit(p: PlayerVisualProfile) {
+    fun hit(p: PlayerVisualProfile, head: Boolean) {
         val owner = profiles.values.find { it.second.id == p.id && it.first != myId }?.first ?: return
-        send(msg("hit").put("target", owner))
+        send(msg("hit").put("target", owner).put("head", head))
     }
     fun begin() = send(msg("start"))
     fun report(shots: Int) = send(msg("report").put("shots", shots))

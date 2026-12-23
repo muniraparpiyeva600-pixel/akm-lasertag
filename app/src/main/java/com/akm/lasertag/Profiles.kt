@@ -34,11 +34,18 @@ class ProfileRepository(context: Context) {
 }
 
 object PlayerMatcher {
-    const val HIT_THRESHOLD = 0.64f
-    const val MIN_UPPER = 0.52f
-    const val AMBIGUOUS_GAP = 0.03f
+    const val HIT_THRESHOLD = 0.58f
+    const val MIN_UPPER = 0.48f
+    const val AMBIGUOUS_GAP = 0.05f
     const val DUPLICATE = 0.82f
-    private fun bc(a: FloatArray, b: FloatArray) = a.indices.sumOf { sqrt((a[it] * b[it]).toDouble()) }.toFloat()
+    private fun soft(h: FloatArray) = FloatArray(h.size) { i ->
+        if (i < 4) 0.8f * h[i] + 0.1f * (h[maxOf(i - 1, 0)] + h[minOf(i + 1, 3)])
+        else 0.75f * h[i] + 0.125f * (h[4 + (i - 4 + 22) % 24] + h[4 + (i - 4 + 2) % 24])
+    }
+    private fun bc(a: FloatArray, b: FloatArray): Float {
+        val x = soft(a); val y = soft(b)
+        return x.indices.sumOf { sqrt((x[it] * y[it]).toDouble()) }.toFloat()
+    }
     private fun mix(upper: Float, a: FloatArray, b: FloatArray) =
         if (a.isNotEmpty() && b.isNotEmpty()) 0.65f * upper + 0.35f * bc(a, b) else upper
     private fun upper(p: PlayerVisualProfile, u: FloatArray) = (p.samples + p.torsoHistogram).maxOf { bc(it, u) }

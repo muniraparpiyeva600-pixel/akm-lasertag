@@ -35,4 +35,6 @@
 <string name="port">8080-port band. Ilovani qayta oching.</string>
 <string name="respawn">%1$d soniyadan keyin qaytasiz</string>
 <string name="draw">DURANG</string>
+<string name="headshot">BOSHGA! %1$s</string>
+<string name="head_by">%1$s boshingizga tegizdi</string>
 </resources>

@@ -132,6 +132,8 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
     var person by remember { mutableStateOf<Person?>(null) }
     var tag by remember { mutableStateOf<Pair<String, Int>?>(null) }
     val burst = remember { Animatable(1f) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var headTag by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pool = remember { SoundPool.Builder().setMaxStreams(8).build() }
@@ -167,8 +169,11 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
         ammo--; shots++
         pool.play(shot, 1f, 1f, 1, 0, 0.96f + Random.nextFloat() * 0.08f)
         vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
-        val match = person?.takeIf { scanMode && it.box.contains(0.5f, 0.5f) }?.let { PlayerMatcher.best(session?.targets() ?: profiles, it) }
-        match?.let { session?.hit(it.first) }
+        val match = person?.takeIf { scanMode && it.aimed() }?.let { PlayerMatcher.best(session?.targets() ?: profiles, it) }
+        val head = match != null && session?.headshots != false && person?.head?.contains(0.5f, 0.5f) == true
+        if (match != null) headTag = head
+        if (head) pool.play(empty, 1f, 1f, 2, 0, 2f)
+        match?.let { session?.hit(it.first, head) }
         val hit = if (scanMode) match != null else abs(0.35f * sin(t)) < 0.08f
         if (hit) scope.launch {
             tag = match?.let { it.first.nickname to (it.second * 100).toInt() }
@@ -202,7 +207,7 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
     }
 
     Box(Modifier.fillMaxSize()) {
-        VisionCamera(false) { person = it }
+        VisionCamera(false, zoom) { person = it }
         Canvas(Modifier.fillMaxSize().then(trigger)) {
             val u = size.height / 100
             val c = center
@@ -219,6 +224,12 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
             if (reloading) drawArc(Cyan, -90f, 360 * ring.value, false, c - Offset(9 * u, 9 * u), Size(18 * u, 18 * u), style = Stroke(u))
             if (kick.value > 0.1f) drawLine(Gold, c + Offset(7 * u, 13 * u), c, u / 2)
 
+            if (session == null && scanMode) person?.let { p ->
+                val fw = frameRatio * 1000; val scale = maxOf(size.width / fw, size.height / 1000)
+                for ((r, color) in listOf(p.head to Gold, p.box to Cyan)) drawRect(color,
+                    Offset((size.width - fw * scale) / 2 + r.left * fw * scale, (size.height - 1000 * scale) / 2 + r.top * 1000 * scale),
+                    Size(r.width() * fw * scale, r.height() * 1000 * scale), style = Stroke(3f))
+            }
             drawWeapon(u, kick.value, tilt, !reloading || ring.value > 0.6f)
             if (kick.value > 0f) {
                 val p = 1 - kick.value
@@ -228,6 +239,7 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
         Box(Modifier.fillMaxSize().displayCutoutPadding().padding(16.dp)) {
             Row(Modifier.align(Alignment.TopStart), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Button(exit) { Text("X") }
+                Button({ zoom = when (zoom) { 1f -> 1.5f; 1.5f -> 2f; 2f -> 3f; else -> 1f } }) { Text("${zoom}×") }
                 Text("%02d:%02d  %s".format((session?.seconds ?: time) / 60, (session?.seconds ?: time) % 60, nick), color = Color.White, fontSize = 20.sp)
             }
             Text("${stringResource(R.string.hits)}: $hits/$shots (${if (shots > 0) hits * 100 / shots else 0}%)",
@@ -236,12 +248,13 @@ fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, s
                 if (session == null && profiles.isNotEmpty()) Button({ scanMode = !scanMode }) {
                     Text(stringResource(if (scanMode) R.string.match else R.string.targets))
                 }
-                tag?.let { Text(stringResource(R.string.tagged, it.first, it.second), color = Gold, fontSize = 20.sp) }
+                tag?.let { Text(if (headTag) stringResource(R.string.headshot, it.first) else stringResource(R.string.tagged, it.first, it.second), color = Gold, fontSize = 20.sp) }
             }
-            person?.takeIf { scanMode && it.box.contains(0.5f, 0.5f) }?.let { x ->
+            if (session == null && scanMode) Text(diag, Modifier.align(Alignment.CenterStart).padding(top = 120.dp), color = Color.Gray)
+            person?.takeIf { scanMode && it.aimed() }?.let { x ->
                 val pool = session?.targets() ?: profiles
                 val lock = PlayerMatcher.best(pool, x)
-                val label = if (lock != null) "◇ ${lock.first.nickname} ${(lock.second * 100).toInt()}%"
+                val label = if (lock != null) "◇ ${if (x.head.contains(0.5f, 0.5f)) "HEAD • " else ""}${lock.first.nickname} ${(lock.second * 100).toInt()}%"
                     else if (session == null) pool.firstOrNull()?.let { "${(PlayerMatcher.score(it, x) * 100).toInt()}%" } else null
                 label?.let { Text(it, Modifier.align(Alignment.Center).padding(top = 90.dp), color = Cyan) }
             }

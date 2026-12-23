@@ -22,6 +22,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
     var ip by remember { mutableStateOf("192.168.43.1") }
     var minutes by remember { mutableIntStateOf(15) }
     var damage by remember { mutableIntStateOf(1) }
+    var headshots by remember { mutableStateOf(true) }
     var scan by remember { mutableStateOf<Player?>(null) }
     DisposableEffect(Unit) { onDispose { session?.close(); host?.close() } }
     BackHandler(onBack = back)
@@ -32,6 +33,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
         if (hosting) {
             Row { listOf(5, 10, 15).forEach { m -> TextButton({ minutes = m }) { Text("$m min" + if (m == minutes) " ✓" else "") } } }
             Row { listOf(1, 2).forEach { d -> TextButton({ damage = d }) { Text("-$d ♥" + if (d == damage) " ✓" else "") } } }
+            TextButton({ headshots = !headshots }) { Text("HEADSHOT 2x: " + if (headshots) "ON" else "OFF") }
         } else {
             OutlinedTextField(ip, { ip = it.trim() }, label = { Text(stringResource(R.string.ip)) }, singleLine = true)
             OutlinedTextField(code, { code = it.take(4) }, label = { Text(stringResource(R.string.code)) }, singleLine = true)
@@ -40,7 +42,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
             if (hosting) {
                 val main = Handler(Looper.getMainLooper())
                 val new = Session(context, repo, "ws://127.0.0.1:8080", code, name)
-                host = Host(code, damage, minutes * 60, { main.post { new.error = R.string.port } }) { main.post { new.connect() } }.also { it.start() }
+                host = Host(code, damage, minutes * 60, headshots, { main.post { new.error = R.string.port } }) { main.post { new.connect() } }.also { it.start() }
                 session = new
             } else runCatching { Session(context, repo, "ws://$ip:8080", code, name).also { it.connect() } }
                 .onSuccess { session = it }
@@ -91,7 +93,8 @@ fun MatchOverlay(s: Session, back: () -> Unit) {
     val context = LocalContext.current
     LaunchedEffect(s.hitBy) {
         if (s.hitBy != null) context.getSystemService(Vibrator::class.java)
-            .vibrate(VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
+            .vibrate(if (s.headHit) VibrationEffect.createWaveform(longArrayOf(0, 150, 80, 150), -1)
+            else VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE))
     }
     Box(Modifier.fillMaxSize()) {
         val me = s.players.find { it.id == s.myId }
@@ -102,7 +105,7 @@ fun MatchOverlay(s: Session, back: () -> Unit) {
         s.feed?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(top = 72.dp), color = Gold, fontSize = 20.sp) }
         s.hitBy?.let {
             Box(Modifier.fillMaxSize().background(Cyan.copy(alpha = 0.35f)))
-            Text(stringResource(R.string.hit_by, it), Modifier.align(Alignment.Center), color = Color.White, fontSize = 28.sp)
+            Text(stringResource(if (s.headHit) R.string.head_by else R.string.hit_by, it), Modifier.align(Alignment.Center), color = Color.White, fontSize = 28.sp)
         }
         if (s.countdown > 0) Text("${s.countdown}", Modifier.align(Alignment.Center), color = Red, fontSize = 140.sp)
         else if (!s.alive() && !s.over) Text(stringResource(R.string.respawn, s.respawnIn), Modifier.align(Alignment.Center), color = Red, fontSize = 32.sp)
@@ -113,7 +116,7 @@ fun MatchOverlay(s: Session, back: () -> Unit) {
             if (ranked.size > 1 && ranked[0].kills == ranked[1].kills && ranked[0].deaths == ranked[1].deaths &&
                 accuracy(ranked[0]) == accuracy(ranked[1])) Text(stringResource(R.string.draw), color = Gold, fontSize = 32.sp)
             ranked.forEachIndexed { i, p ->
-                Text("#${i + 1}  ${p.name}   K ${p.kills}   D ${p.deaths}   ${accuracy(p)}% (${p.hits}/${p.shots})",
+                Text("#${i + 1}  ${p.name}   K ${p.kills}   D ${p.deaths}   HS ${p.hs}   ${accuracy(p)}% (${p.hits}/${p.shots})",
                     color = if (i == 0) Gold else Color.White, fontSize = 22.sp)
             }
             Button(back) { Text(stringResource(R.string.leave)) }

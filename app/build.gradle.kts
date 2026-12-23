@@ -6,7 +6,7 @@ plugins {
 android {
     namespace = "com.akm.lasertag"
     compileSdk = 34
-    defaultConfig { applicationId = "com.akm.lasertag"; minSdk = 26; targetSdk = 34; versionCode = 4; versionName = "0.4" }
+    defaultConfig { applicationId = "com.akm.lasertag"; minSdk = 26; targetSdk = 34; versionCode = 5; versionName = "0.5" }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

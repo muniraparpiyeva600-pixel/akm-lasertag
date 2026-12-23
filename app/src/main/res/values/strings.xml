@@ -35,4 +35,6 @@
 <string name="port">Cannot host: port 8080 is busy. Restart the app.</string>
 <string name="respawn">Respawn in %1$d</string>
 <string name="draw">DRAW</string>
+<string name="headshot">HEADSHOT! %1$s</string>
+<string name="head_by">HEADSHOT by %1$s</string>
 </resources>

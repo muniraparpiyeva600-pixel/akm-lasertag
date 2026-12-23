@@ -6,6 +6,7 @@ import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.camera.core.*
+import androidx.camera.core.resolutionselector.*
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.core.*
@@ -35,7 +36,10 @@ import java.util.concurrent.Executors
 import androidx.compose.ui.graphics.Color as C
 
 class Person(val box: RectF, val conf: Float, val torso: FloatArray, val legs: FloatArray,
-             val aspect: Float, val colors: List<String>)
+             val aspect: Float, val colors: List<String>, val head: RectF) { var tier = "POSE" }
+
+var diag by mutableStateOf("")
+var frameRatio = 16f / 9f
 
 private fun pixels(b: Bitmap, r: RectF): List<Int> = (0 until 576).map {
     b.getPixel((r.left + r.width() * (it % 24) / 24).toInt().coerceIn(0, b.width - 1),
@@ -84,22 +88,34 @@ private fun person(pose: Pose, b: Bitmap): Person? {
     val side = maxOf(span / 2, th * 0.3f) + b.width * 0.06f
     val box = RectF((cx - side) / b.width, (sy - th * 0.1f) / b.height, (cx + side) / b.width, (bottom + th * 0.1f) / b.height)
     val conf = listOf(ls, rs, lh, rh).map { it.inFrameLikelihood }.average().toFloat()
+    val sw = maxOf(span, th * 0.45f)
+    val sx = (ls.position.x + rs.position.x) / 2
+    val head = RectF((sx - sw * 0.39f) / b.width, (sy - sw * 0.76f) / b.height, (sx + sw * 0.39f) / b.width, (sy + sw * 0.06f) / b.height)
     return Person(box, conf, histogram(torso), if (legs.isEmpty()) FloatArray(0) else histogram(legs),
-        box.height() / box.width(), dominant(torso) + if (legs.isEmpty()) emptyList() else dominant(legs))
+        box.height() / box.width(), dominant(torso) + if (legs.isEmpty()) emptyList() else dominant(legs), head)
 }
 
 @Composable
-fun VisionCamera(front: Boolean, onFrame: (Person?) -> Unit) {
+fun VisionCamera(front: Boolean, zoom: Float = 1f, onFrame: (Person?) -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val latest by rememberUpdatedState(onFrame)
     val view = remember { PreviewView(context) }
+    var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    LaunchedEffect(camera, zoom) {
+        camera?.let { it.cameraControl.setZoomRatio(zoom.coerceAtMost(it.cameraInfo.zoomState.value?.maxZoomRatio ?: 1f)) }
+    }
     DisposableEffect(front, owner) {
         val executor = Executors.newSingleThreadExecutor()
         val detector = PoseDetection.getClient(PoseDetectorOptions.Builder()
             .setDetectorMode(PoseDetectorOptions.STREAM_MODE).build())
         val preview = Preview.Builder().build()
-        val analysis = ImageAnalysis.Builder().setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+        val single = PoseDetection.getClient(PoseDetectorOptions.Builder()
+            .setDetectorMode(PoseDetectorOptions.SINGLE_IMAGE_MODE).build())
+        val analysis = ImageAnalysis.Builder().setResolutionSelector(ResolutionSelector.Builder()
+            .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+            .setResolutionStrategy(ResolutionStrategy(android.util.Size(1280, 720),
+                ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build()).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         val displays = context.getSystemService(DisplayManager::class.java)
         val listener = object : DisplayManager.DisplayListener {
             override fun onDisplayAdded(id: Int) {}
@@ -116,7 +132,14 @@ fun VisionCamera(front: Boolean, onFrame: (Person?) -> Unit) {
                     val raw = it.toBitmap()
                     val m = Matrix().apply { postRotate(it.imageInfo.rotationDegrees.toFloat()) }
                     val upright = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, m, true)
-                    person(Tasks.await(detector.process(InputImage.fromBitmap(upright, 0))), upright)
+                    val start = System.currentTimeMillis()
+                    var found = person(Tasks.await(detector.process(InputImage.fromBitmap(upright, 0))), upright)
+                    if (found?.aimed() != true)
+                        found = zoomed(upright, single, 0.5f) ?: zoomed(upright, single, 0.3f) ?: found
+                    frameRatio = upright.width.toFloat() / upright.height
+                    val info = "${upright.width}x${upright.height}  ${System.currentTimeMillis() - start} ms  ${found?.tier ?: "NONE"}"
+                    view.post { diag = info }
+                    found
                 }.getOrNull()
                 view.post { latest(result) }
             }
@@ -129,7 +152,7 @@ fun VisionCamera(front: Boolean, onFrame: (Person?) -> Unit) {
                 listener.onDisplayChanged(0)
                 future.get().unbindAll()
                 runCatching {
-                    future.get().bindToLifecycle(owner,
+                    camera = future.get().bindToLifecycle(owner,
                         if (front) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 }
             }
@@ -139,11 +162,24 @@ fun VisionCamera(front: Boolean, onFrame: (Person?) -> Unit) {
             displays.unregisterDisplayListener(listener)
             analysis.clearAnalyzer()
             if (future.isDone) future.get().unbindAll()
-            executor.execute { detector.close() }
+            executor.execute { detector.close(); single.close() }
             executor.shutdown()
         }
     }
     AndroidView({ view }, Modifier.fillMaxSize())
+}
+
+fun Person.aimed() = box.contains(0.5f, 0.5f) || head.contains(0.5f, 0.5f)
+
+private fun zoomed(full: Bitmap, detector: PoseDetector, part: Float): Person? {
+    val h = (full.height * part).toInt(); val w = (h * 0.75f).toInt()
+    val x = (full.width - w) / 2; val y = (full.height - h) / 2
+    val big = Bitmap.createScaledBitmap(Bitmap.createBitmap(full, x, y, w, h), 480, 640, true)
+    val found = person(Tasks.await(detector.process(InputImage.fromBitmap(big, 0))), big) ?: return null
+    for (r in listOf(found.box, found.head)) r.set((x + r.left * w) / full.width, (y + r.top * h) / full.height,
+        (x + r.right * w) / full.width, (y + r.bottom * h) / full.height)
+    found.tier = "ZOOM"
+    return found
 }
 
 private fun average(list: List<FloatArray>) = if (list.isEmpty()) FloatArray(0) else FloatArray(list[0].size) { i -> list.map { it[i] }.average().toFloat() }
