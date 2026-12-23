@@ -1,0 +1,7 @@
+<resources>
+<string name="play">SINGLE PLAYER</string>
+<string name="reload">RELOAD</string>
+<string name="fire">FIRE</string>
+<string name="camera">Allow camera access to play</string>
+<string name="hits">Hits</string>
+</resources>

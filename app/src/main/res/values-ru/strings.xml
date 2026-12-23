@@ -1,0 +1,7 @@
+<resources>
+<string name="play">ОДИНОЧНАЯ ИГРА</string>
+<string name="reload">ПЕРЕЗАРЯДКА</string>
+<string name="fire">ОГОНЬ</string>
+<string name="camera">Разрешите доступ к камере</string>
+<string name="hits">Попадания</string>
+</resources>
