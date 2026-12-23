@@ -37,4 +37,5 @@
 <string name="draw">НИЧЬЯ</string>
 <string name="headshot">В ГОЛОВУ! %1$s</string>
 <string name="head_by">%1$s попал вам в голову</string>
+<string name="server">Адрес сервера</string>
 </resources>

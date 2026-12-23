@@ -37,4 +37,5 @@
 <string name="draw">DURANG</string>
 <string name="headshot">BOSHGA! %1$s</string>
 <string name="head_by">%1$s boshingizga tegizdi</string>
+<string name="server">Server manzili</string>
 </resources>

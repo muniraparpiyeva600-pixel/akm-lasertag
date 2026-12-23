@@ -107,7 +107,8 @@ class Host(private val code: String, private val damage: Int, private val second
 data class Player(val id: Int, val name: String, val hp: Int, val hits: Int, val taken: Int, val shots: Int, val kills: Int, val deaths: Int, val hs: Int)
 
 class Session(private val context: Context, private val repo: ProfileRepository, url: String,
-              private val code: String, private val name: String) {
+              private val code: String, private val name: String,
+              private val create: JSONObject? = null) {
     private val main = Handler(Looper.getMainLooper())
     var myId by mutableIntStateOf(0)
     var players by mutableStateOf(listOf<Player>())
@@ -119,6 +120,8 @@ class Session(private val context: Context, private val repo: ProfileRepository,
     var hitBy by mutableStateOf<String?>(null)
     var headHit by mutableStateOf(false)
     var headshots = true
+    var roomCode by mutableStateOf("")
+    var hostId by mutableIntStateOf(0)
     var feed by mutableStateOf<String?>(null)
     var respawnIn by mutableIntStateOf(0)
     var lives by mutableIntStateOf(0)
@@ -132,7 +135,7 @@ class Session(private val context: Context, private val repo: ProfileRepository,
         }
     }
     private val client = object : WebSocketClient(URI(url)) {
-        override fun onOpen(h: ServerHandshake) { send(msg("join").put("code", code).put("name", name).toString()) }
+        override fun onOpen(h: ServerHandshake) { send((create?.put("name", name) ?: msg("join").put("code", code).put("name", name)).toString()) }
         override fun onMessage(message: String) { main.post { receive(JSONObject(message)) } }
         override fun onClose(c: Int, reason: String?, remote: Boolean) { main.post { if (error == null) error = R.string.lost } }
         override fun onError(ex: Exception) {}
@@ -142,7 +145,7 @@ class Session(private val context: Context, private val repo: ProfileRepository,
 
     private fun receive(m: JSONObject) {
         when (m.getString("t")) {
-            "ack" -> { myId = m.getInt("id"); repo.getSelfProfile()?.let { sendProfile(myId, it.copy(nickname = name)) } }
+            "ack" -> { myId = m.getInt("id"); roomCode = m.optString("code", code); repo.getSelfProfile()?.let { sendProfile(myId, it.copy(nickname = name)) } }
             "reject" -> error = R.string.bad
             "profile" -> {
                 val p = repo.fromJson(m.getString("p"))
@@ -157,6 +160,7 @@ class Session(private val context: Context, private val repo: ProfileRepository,
                     Player(getInt("id"), getString("name"), getInt("hp"), getInt("hits"), getInt("taken"), getInt("shots"), getInt("kills"), getInt("deaths"), getInt("hs"))
                 } }
                 over = m.getBoolean("over")
+                hostId = m.optInt("host", 0)
             }
             "start" -> { seconds = m.getInt("seconds"); headshots = m.getBoolean("headshots"); countdown = 5; started = true; main.postDelayed(tick, 1000) }
             "killed" -> {

@@ -37,4 +37,5 @@
 <string name="draw">DRAW</string>
 <string name="headshot">HEADSHOT! %1$s</string>
 <string name="head_by">HEADSHOT by %1$s</string>
+<string name="server">Server URL</string>
 </resources>

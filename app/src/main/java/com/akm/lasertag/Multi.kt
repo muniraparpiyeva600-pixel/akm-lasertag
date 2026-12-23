@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.*
+import org.json.JSONObject
 
 @Composable
 fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFire: Boolean, back: () -> Unit) {
@@ -23,6 +24,10 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
     var minutes by remember { mutableIntStateOf(15) }
     var damage by remember { mutableIntStateOf(1) }
     var headshots by remember { mutableStateOf(true) }
+    val prefs = remember { context.getSharedPreferences("akm", 0) }
+    var online by remember { mutableStateOf(prefs.getBoolean("online", false)) }
+    var url by remember { mutableStateOf(prefs.getString("url", "") ?: "") }
+    var max by remember { mutableIntStateOf(10) }
     var scan by remember { mutableStateOf<Player?>(null) }
     DisposableEffect(Unit) { onDispose { session?.close(); host?.close() } }
     BackHandler(onBack = back)
@@ -30,23 +35,39 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
     val page = Modifier.fillMaxSize().arena().displayCutoutPadding().padding(16.dp)
 
     if (s == null) Column(page.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+        TextButton({ online = !online; if (!hosting) code = ""; prefs.edit().putBoolean("online", online).apply() }) {
+            Text(if (online) "INTERNET ✓  |  Wi-Fi" else "Internet  |  WI-FI ✓")
+        }
+        if (online) OutlinedTextField(url, { url = it.trim(); prefs.edit().putString("url", url).apply() },
+            label = { Text(stringResource(R.string.server)) }, singleLine = true)
         if (hosting) {
+            if (online) Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton({ if (max > 2) max-- }) { Text("−") }
+                Text("MAX $max", color = Color.White)
+                TextButton({ if (max < 50) max++ }) { Text("+") }
+            }
             Row { listOf(5, 10, 15).forEach { m -> TextButton({ minutes = m }) { Text("$m min" + if (m == minutes) " ✓" else "") } } }
             Row { listOf(1, 2).forEach { d -> TextButton({ damage = d }) { Text("-$d ♥" + if (d == damage) " ✓" else "") } } }
             TextButton({ headshots = !headshots }) { Text("HEADSHOT 2x: " + if (headshots) "ON" else "OFF") }
         } else {
-            OutlinedTextField(ip, { ip = it.trim() }, label = { Text(stringResource(R.string.ip)) }, singleLine = true)
-            OutlinedTextField(code, { code = it.take(4) }, label = { Text(stringResource(R.string.code)) }, singleLine = true)
+            if (!online) OutlinedTextField(ip, { ip = it.trim() }, label = { Text(stringResource(R.string.ip)) }, singleLine = true)
+            OutlinedTextField(code, { code = it.take(if (online) 6 else 4) }, label = { Text(stringResource(R.string.code)) }, singleLine = true)
         }
         Button({
-            if (hosting) {
+            if (online) {
+                val address = "wss://" + url.substringAfter("://").trimEnd('/')
+                val create = if (!hosting) null else JSONObject().put("t", "create").put("max", max)
+                    .put("minutes", minutes).put("damage", damage).put("headshots", headshots)
+                runCatching { Session(context, repo, address, code, name, create).also { it.connect() } }
+                    .onSuccess { session = it }
+            } else if (hosting) {
                 val main = Handler(Looper.getMainLooper())
                 val new = Session(context, repo, "ws://127.0.0.1:8080", code, name)
                 host = Host(code, damage, minutes * 60, headshots, { main.post { new.error = R.string.port } }) { main.post { new.connect() } }.also { it.start() }
                 session = new
             } else runCatching { Session(context, repo, "ws://$ip:8080", code, name).also { it.connect() } }
                 .onSuccess { session = it }
-        }, enabled = hosting || code.length == 4) { Text(stringResource(if (hosting) R.string.create else R.string.join)) }
+        }, enabled = (!online || url.isNotBlank()) && (hosting || code.length == if (online) 6 else 4)) { Text(stringResource(if (hosting) R.string.create else R.string.join)) }
         TextButton(back) { Text("←") }
     }
     else if (s.started) Box(Modifier.fillMaxSize()) {
@@ -62,7 +83,8 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
         }, if (self) "SELF" else "ENEMY", name, null)
     } else Row(page, Arrangement.spacedBy(24.dp)) {
         Column(Modifier.weight(1f)) {
-            if (hosting) {
+            if (online) Text(s.roomCode.ifEmpty { "…" }, color = Gold, fontSize = 56.sp)
+            else if (hosting) {
                 Text(code, color = Gold, fontSize = 56.sp)
                 Text("IP: " + remember { localIp() }, color = Cyan, fontSize = 22.sp)
                 Text("$minutes min • -$damage ♥", color = Color.White)
@@ -83,7 +105,7 @@ fun Multiplayer(hosting: Boolean, repo: ProfileRepository, nick: String, leftFir
             for (i in scanned.indices) for (j in i + 1 until scanned.size)
                 if (PlayerMatcher.similarity(scanned[i].second, scanned[j].second) >= PlayerMatcher.DUPLICATE)
                     Text(stringResource(R.string.similar, scanned[i].second.nickname, scanned[j].second.nickname), color = Gold)
-            if (hosting) Button({ s.begin() }, enabled = s.players.size >= 2) { Text(stringResource(R.string.start)) }
+            if (hosting && !online || online && s.hostId == s.myId) Button({ s.begin() }, enabled = s.players.size >= 2) { Text(stringResource(R.string.start)) }
         }
     }
 }
