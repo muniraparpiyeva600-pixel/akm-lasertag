@@ -3,6 +3,9 @@ package com.akm.lasertag
 import android.Manifest
 import android.media.SoundPool
 import android.os.*
+import android.view.WindowManager
+import androidx.core.view.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,22 +41,45 @@ val Gold = Color(0xFFF5C438)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val prefs = getSharedPreferences("akm", MODE_PRIVATE)
         setContent {
-            var playing by remember { mutableStateOf(false) }
-            val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { playing = it }
-            if (playing) {
-                BackHandler { playing = false }
-                Game { playing = false }
-            } else Column(
-                Modifier.fillMaxSize().background(Bg).padding(32.dp),
-                Arrangement.Center, Alignment.CenterHorizontally
-            ) {
-                Text("AKM LaserTag", color = Gold, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(24.dp))
-                Button({ ask.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.play)) }
-                Spacer(Modifier.height(12.dp))
-                Text(stringResource(R.string.camera), color = Color.White)
+            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan)) {
+                var playing by remember { mutableStateOf(false) }
+                var nick by remember { mutableStateOf(prefs.getString("nick", "") ?: "") }
+                var leftFire by remember { mutableStateOf(prefs.getBoolean("leftFire", true)) }
+                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { playing = it }
+                if (playing) {
+                    BackHandler { playing = false }
+                    Game(nick, leftFire) { playing = false }
+                } else Row(
+                    Modifier.fillMaxSize().background(Bg).displayCutoutPadding().padding(24.dp),
+                    Arrangement.spacedBy(24.dp), Alignment.CenterVertically
+                ) {
+                    Text("AKM\nLaserTag", Modifier.weight(1f), color = Gold, fontSize = 40.sp, lineHeight = 44.sp, fontWeight = FontWeight.Bold)
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(nick, { nick = it.take(16); prefs.edit().putString("nick", nick).apply() },
+                            label = { Text(stringResource(R.string.nick)) }, singleLine = true)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Switch(leftFire, { leftFire = it; prefs.edit().putBoolean("leftFire", it).apply() })
+                            Text("  " + stringResource(R.string.left_fire), color = Color.White)
+                        }
+                        Button({ ask.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.play)) }
+                        Text(stringResource(R.string.camera), color = Color.Gray)
+                    }
+                }
             }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
         }
     }
 }
@@ -80,7 +106,7 @@ fun Camera() {
 }
 
 @Composable
-fun Game(exit: () -> Unit) {
+fun Game(nick: String, leftFire: Boolean, exit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pool = remember { SoundPool.Builder().setMaxStreams(8).build() }
@@ -140,7 +166,7 @@ fun Game(exit: () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Camera()
         Canvas(Modifier.fillMaxSize().then(trigger)) {
-            val u = size.width / 100
+            val u = size.height / 100
             val c = center
             val target = Offset(size.width * (0.5f + 0.35f * sin(t)), c.y)
             drawCircle(Red, 8 * u, target, style = Stroke(u))
@@ -153,7 +179,7 @@ fun Game(exit: () -> Unit) {
             if (kick.value > 0.1f) drawLine(Gold, c + Offset(7 * u, 13 * u), c, u / 2)
 
             translate(8 * u * tilt, 25 * u * tilt + 4 * u * kick.value) {
-                rotate(-30f - 25f * tilt, c) {
+                rotate(-55f + 20f * tilt, c) {
                     fun part(x: Float, y: Float, w: Float, h: Float, color: Color) =
                         drawRoundRect(color, c + Offset(x * u, y * u), Size(w * u, h * u), CornerRadius(u))
                     val steel = Color(0xFF25282A)
@@ -192,19 +218,26 @@ fun Game(exit: () -> Unit) {
                 drawCircle(Gold, u, c + Offset((20 + 25 * p) * u, (45 - 40 * p * (1 - p)) * u))
             }
         }
-        Row(Modifier.fillMaxWidth().statusBarsPadding().padding(16.dp), Arrangement.SpaceBetween) {
-            Text("%02d:%02d".format(time / 60, time % 60), color = Color.White, fontSize = 24.sp)
-            Text("${stringResource(R.string.hits)}: $hits/$shots (${if (shots > 0) hits * 100 / shots else 0}%)", color = Cyan)
-            Button(exit) { Text("X") }
-        }
-        Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp), horizontalAlignment = Alignment.End) {
+        Box(Modifier.fillMaxSize().displayCutoutPadding().padding(16.dp)) {
+            Row(Modifier.align(Alignment.TopStart), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Button(exit) { Text("X") }
+                Text("%02d:%02d  %s".format(time / 60, time % 60, nick), color = Color.White, fontSize = 20.sp)
+            }
+            Text("${stringResource(R.string.hits)}: $hits/$shots (${if (shots > 0) hits * 100 / shots else 0}%)",
+                Modifier.align(Alignment.TopEnd), color = Cyan)
             val color = if (ammo == 0) Red else if (ammo < 10) Gold else Color.White
-            Text("$ammo / 30", color = color, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Text("|".repeat(ammo), color = color)
-            Box(Modifier.background(Red).then(trigger).padding(32.dp, 20.dp)) { Text(stringResource(R.string.fire), color = Color.White) }
-        }
-        Button(::reload, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(16.dp)) {
-            Text(stringResource(R.string.reload))
+            Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("$ammo / 30", color = color, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Text("|".repeat(ammo), color = color)
+            }
+            val fireLook = Modifier.size(96.dp).background(Red.copy(alpha = 0.55f), CircleShape).then(trigger)
+            if (leftFire) Box(fireLook.align(Alignment.CenterStart), Alignment.Center) {
+                Text(stringResource(R.string.fire), color = Color.White)
+            }
+            Row(Modifier.align(Alignment.BottomEnd), Arrangement.spacedBy(16.dp), Alignment.Bottom) {
+                Button(::reload) { Text(stringResource(R.string.reload)) }
+                Box(fireLook, Alignment.Center) { Text(stringResource(R.string.fire), color = Color.White) }
+            }
         }
     }
 }

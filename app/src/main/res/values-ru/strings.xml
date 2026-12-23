@@ -4,4 +4,6 @@
 <string name="fire">ОГОНЬ</string>
 <string name="camera">Разрешите доступ к камере</string>
 <string name="hits">Попадания</string>
+<string name="nick">Никнейм</string>
+<string name="left_fire">Левая кнопка огня</string>
 </resources>

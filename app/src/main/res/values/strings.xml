@@ -4,4 +4,6 @@
 <string name="fire">FIRE</string>
 <string name="camera">Allow camera access to play</string>
 <string name="hits">Hits</string>
+<string name="nick">Nickname</string>
+<string name="left_fire">Left fire button</string>
 </resources>
