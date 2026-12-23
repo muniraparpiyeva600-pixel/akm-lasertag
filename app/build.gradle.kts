@@ -12,6 +12,8 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation("org.java-websocket:Java-WebSocket:1.5.7")
+    implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     implementation(platform("androidx.compose:compose-bom:2024.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")

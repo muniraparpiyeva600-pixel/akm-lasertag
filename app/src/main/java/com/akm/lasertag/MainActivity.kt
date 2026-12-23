@@ -52,9 +52,18 @@ class MainActivity : ComponentActivity() {
                 var nick by remember { mutableStateOf(prefs.getString("nick", "") ?: "") }
                 var leftFire by remember { mutableStateOf(prefs.getBoolean("leftFire", true)) }
                 val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { playing = it }
-                if (playing) {
+                var scans by remember { mutableStateOf(false) }
+                val repo = remember { ProfileRepository(this) }
+                val askScan = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { scans = it }
+                var online by remember { mutableStateOf<Boolean?>(null) }
+                var wantHost by remember { mutableStateOf(false) }
+                val askOnline = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) online = wantHost }
+                val mode = online
+                if (mode != null) Multiplayer(mode, repo, nick, leftFire) { online = null }
+                else if (scans) Profiles(repo, nick) { scans = false }
+                else if (playing) {
                     BackHandler { playing = false }
-                    Game(nick, leftFire) { playing = false }
+                    Game(nick, leftFire, remember { repo.all() }) { playing = false }
                 } else Row(
                     Modifier.fillMaxSize().background(Bg).displayCutoutPadding().padding(24.dp),
                     Arrangement.spacedBy(24.dp), Alignment.CenterVertically
@@ -68,6 +77,14 @@ class MainActivity : ComponentActivity() {
                             Text("  " + stringResource(R.string.left_fire), color = Color.White)
                         }
                         Button({ ask.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.play)) }
+                        Row {
+                            Button({ wantHost = true; askOnline.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.create)) }
+                            Spacer(Modifier.width(8.dp))
+                            Button({ wantHost = false; askOnline.launch(Manifest.permission.CAMERA) }) { Text(stringResource(R.string.join)) }
+                        }
+                        Button({ askScan.launch(Manifest.permission.CAMERA) }) {
+                            Text(stringResource(R.string.scans) + if (repo.getSelfProfile() != null) " ✓" else "")
+                        }
                         Text(stringResource(R.string.camera), color = Color.Gray)
                     }
                 }
@@ -106,7 +123,11 @@ fun Camera() {
 }
 
 @Composable
-fun Game(nick: String, leftFire: Boolean, exit: () -> Unit) {
+fun Game(nick: String, leftFire: Boolean, profiles: List<PlayerVisualProfile>, session: Session? = null, exit: () -> Unit) {
+    var scanMode by remember { mutableStateOf(session != null) }
+    var person by remember { mutableStateOf<Person?>(null) }
+    var tag by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val burst = remember { Animatable(1f) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val pool = remember { SoundPool.Builder().setMaxStreams(8).build() }
@@ -131,15 +152,24 @@ fun Game(nick: String, leftFire: Boolean, exit: () -> Unit) {
     )
     LaunchedEffect(Unit) { while (time > 0) { delay(1000); time-- } }
 
+    LaunchedEffect(session?.over) { if (session?.over == true) session.report(shots) }
+
     fun shoot() {
         val now = SystemClock.elapsedRealtime()
         if (reloading || time == 0 || now - last < 95) return
+        if (session != null && !session.canFire()) return
         last = now
         if (ammo == 0) { pool.play(empty, 1f, 1f, 1, 0, 1f); return }
         ammo--; shots++
         pool.play(shot, 1f, 1f, 1, 0, 0.96f + Random.nextFloat() * 0.08f)
         vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
-        val hit = abs(0.35f * sin(t)) < 0.08f
+        val match = person?.takeIf { scanMode && it.box.contains(0.5f, 0.5f) }?.let { PlayerMatcher.best(session?.targets() ?: profiles, it) }
+        match?.let { session?.hit(it.first) }
+        val hit = if (scanMode) match != null else abs(0.35f * sin(t)) < 0.08f
+        if (hit) scope.launch {
+            tag = match?.let { it.first.nickname to (it.second * 100).toInt() }
+            burst.snapTo(0f); burst.animateTo(1f, tween(500)); tag = null
+        }
         if (hit) hits++
         hitFlash = hit
         scope.launch { kick.snapTo(1f); kick.animateTo(0f, tween(95)) }
@@ -164,14 +194,17 @@ fun Game(nick: String, leftFire: Boolean, exit: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Camera()
+        VisionCamera(false) { person = it }
         Canvas(Modifier.fillMaxSize().then(trigger)) {
             val u = size.height / 100
             val c = center
             val target = Offset(size.width * (0.5f + 0.35f * sin(t)), c.y)
-            drawCircle(Red, 8 * u, target, style = Stroke(u))
-            drawCircle(Red, 2 * u, target)
-            if (hitFlash && kick.value > 0f) for (r in 1..3) drawCircle(Cyan, r * 4 * u, c, style = Stroke(u / 2))
+            if (!scanMode) { drawCircle(Red, 8 * u, target, style = Stroke(u)); drawCircle(Red, 2 * u, target) }
+            val b = burst.value
+            if (b < 1f) {
+                for (r in 1..3) drawCircle(Cyan.copy(alpha = 1 - b), (r * 3 + b * 15) * u, c, style = Stroke(u / 2))
+                for (i in 0 until 12) drawCircle(Cyan.copy(alpha = 1 - b), u, c + Offset(cos(i * 0.52f), sin(i * 0.52f)) * (b * 30 * u))
+            }
             val gap = (2 + 3 * kick.value) * u
             for (d in listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f)))
                 drawLine(Color.White, c + d * gap, c + d * (gap + 3 * u), u / 2)
@@ -221,10 +254,16 @@ fun Game(nick: String, leftFire: Boolean, exit: () -> Unit) {
         Box(Modifier.fillMaxSize().displayCutoutPadding().padding(16.dp)) {
             Row(Modifier.align(Alignment.TopStart), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Button(exit) { Text("X") }
-                Text("%02d:%02d  %s".format(time / 60, time % 60, nick), color = Color.White, fontSize = 20.sp)
+                Text("%02d:%02d  %s".format((session?.seconds ?: time) / 60, (session?.seconds ?: time) % 60, nick), color = Color.White, fontSize = 20.sp)
             }
             Text("${stringResource(R.string.hits)}: $hits/$shots (${if (shots > 0) hits * 100 / shots else 0}%)",
                 Modifier.align(Alignment.TopEnd), color = Cyan)
+            Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (session == null && profiles.isNotEmpty()) Button({ scanMode = !scanMode }) {
+                    Text(stringResource(if (scanMode) R.string.match else R.string.targets))
+                }
+                tag?.let { Text(stringResource(R.string.tagged, it.first, it.second), color = Gold, fontSize = 20.sp) }
+            }
             val color = if (ammo == 0) Red else if (ammo < 10) Gold else Color.White
             Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("$ammo / 30", color = color, fontSize = 28.sp, fontWeight = FontWeight.Bold)
